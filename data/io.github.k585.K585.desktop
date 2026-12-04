@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Redragon K585
+GenericName=Keyboard Settings
+Comment=Lighting, per-key RGB, key assignments and macros for the Redragon K585 keypad
+Exec=@BINDIR@/k585 gui
+TryExec=@BINDIR@/k585
+Icon=io.github.k585.K585
+Terminal=false
+Categories=Settings;HardwareSettings;GTK;
+Keywords=redragon;k585;keyboard;keypad;rgb;led;lighting;macro;gaming;
+StartupNotify=true

@@ -1,0 +1,4 @@
+# Redragon K585 RGB: let the locally logged-in user configure the keyboard
+# through /dev/hidraw* without root. Must sort before 73-seat-late.rules.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="5004", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="320f", ATTRS{idProduct}=="5000", TAG+="uaccess"
