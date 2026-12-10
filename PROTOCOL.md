@@ -135,9 +135,12 @@ macro:
   u8   cycles (repeat count)
   u8   name length in UTF-16 characters (0 without names)
   actions × 4 bytes:
-     u16  bits 0-11 delay in 10 ms units
+     u16  bits 0-11 delay in 10 ms units (the app records the time since the
+                     previous step, 0x43bbd5)
           bits 12-14 type: 1 mouse, 2 keyboard, 3 consumer, 4 system
-          bit 15 release (clear = press)
+          bit 15 PRESS (set = key down, clear = key up). The recorder hook
+                 (0x43bb7c) stores key-up as state 1; the serializer
+                 (0x43ae15) sets 0x8000 when state != 1.
      2 bytes  keyboard: (01, modifier mask) or (02, HID usage)
               mouse: (01, button) or (05, 01/FF wheel)
               consumer/system: usage LE

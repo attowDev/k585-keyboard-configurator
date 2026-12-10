@@ -142,7 +142,7 @@ class EncodingTests(unittest.TestCase):
         self.assertTrue(all(v < K.COLOR_SLOTS for v in K.K585_LEDS.values()))
 
     def test_macro_roundtrip(self):
-        acts = K.parse_macro_script("down:lctrl tap:c/30 up:lctrl text:hi tap:mouse:left tap:wheel:up tap:media:volup delay:200")
+        acts = K.parse_macro_script("down:lctrl tap:c/30 up:lctrl text:hi tap:mouse:left tap:wheel:up delay:200 tap:media:volup")
         m = [K.Macro("copy", 3, acts), K.Macro("x", 1, K.parse_macro_script("tap:x"))]
         data = K.encode_macros(m)
         self.assertEqual(struct.unpack_from("<HHHH", data), (0x55AA, len(data), 2, 1))
@@ -153,9 +153,14 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual([a.describe() for a in back[0].actions],
                          [a.describe() for a in acts])
         first = struct.unpack_from("<H", data, 20 + 4)[0]
-        self.assertEqual(first, 0x2000 | 1)              # keyboard, press, 10 ms
+        self.assertEqual(first, 0x8000 | 0x2000 | 1)     # press flag, keyboard, 10 ms
+        release = struct.unpack_from("<H", data, 20 + 4 + 4 * 2)[0]   # "up:c" step
+        self.assertEqual(release & 0x8000, 0)
         self.assertEqual(data[20 + 6:20 + 8], b"\x01\x01")  # modifier lctrl
-        self.assertEqual(back[0].actions[-1].delay_ms, 200)
+        self.assertEqual(back[0].actions[-2].delay_ms, 200)   # pause before media press
+        self.assertEqual(back[0].actions[-1].delay_ms, 10)
+        with self.assertRaises(ValueError):
+            K.parse_macro_script("tap:a delay:100")
         nameless = K.encode_macros(m, with_names=False)
         self.assertLess(len(nameless), len(data))
         self.assertEqual(K.decode_macros(nameless)[0].name, "")

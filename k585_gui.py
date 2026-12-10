@@ -1525,7 +1525,7 @@ class MacrosPage(Gtk.Box):
             spin = Gtk.SpinButton.new_with_range(0, 40950, 10)
             spin.set_value(act.delay_ms)
             spin.set_valign(Gtk.Align.CENTER)
-            spin.set_tooltip_text("Delay in milliseconds")
+            spin.set_tooltip_text("Pause before this step, in milliseconds")
             spin.connect("value-changed", self._delay_changed, i)
             row.add_suffix(spin)
             row.add_suffix(Gtk.Label(label="ms"))
@@ -1654,10 +1654,12 @@ class MacrosPage(Gtk.Box):
             return True                     # was held before recording started
         (self._down.add if pressed else self._down.discard)(name)
         now = GLib.get_monotonic_time() // 1000
-        if self._last_t is not None and mac.actions and self.rec_delays.get_active():
-            mac.actions[-1].delay_ms = max(10, min(40950, int(round((now - self._last_t) / 10)) * 10))
+        act = self._action(name, not pressed)
+        # Like the Windows recorder, each step stores the pause since the previous step.
+        if self._last_t is not None and self.rec_delays.get_active():
+            act.delay_ms = max(10, min(40950, int(round((now - self._last_t) / 10)) * 10))
         self._last_t = now
-        mac.actions.append(self._action(name, not pressed))
+        mac.actions.append(act)
         self._rebuild_steps()
         self._edited()
         return True

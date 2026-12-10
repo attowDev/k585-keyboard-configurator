@@ -807,7 +807,9 @@ def keymap_slots(default_map: bytes) -> dict[str, int]:
 # Macro memory
 # --------------------------------------------------------------------------
 ACT_MOUSE, ACT_KEY, ACT_CONSUMER, ACT_SYSTEM = 0x1000, 0x2000, 0x3000, 0x4000
-ACT_RELEASE = 0x8000
+# Bit 15 set = key PRESS, clear = key release (Windows recorder at 0x43bb7c stores
+# key-up as state 1 and the serializer at 0x43ae15 sets 0x8000 for state != 1).
+ACT_PRESS = 0x8000
 MACRO_MAGIC = 0x55AA
 
 
@@ -820,7 +822,7 @@ class MacroAction:
 
     def encode(self) -> bytes:
         d = min(max(self.delay_ms // 10, 0), 0xFFF)
-        word = d | self.kind | (ACT_RELEASE if self.release else 0)
+        word = d | self.kind | (0 if self.release else ACT_PRESS)
         return struct.pack("<H", word) + self.data
 
     def describe(self) -> str:
@@ -870,7 +872,7 @@ def decode_macros(area: bytes) -> list[Macro]:
                 break
             word = struct.unpack_from("<H", area, p)[0]
             acts.append(MacroAction(word & 0x7000, bytes(area[p + 2:p + 4]),
-                                    bool(word & ACT_RELEASE), (word & 0xFFF) * 10))
+                                    not (word & ACT_PRESS), (word & 0xFFF) * 10))
             p += 4
         name = ""
         if with_names and name_len:
@@ -910,8 +912,9 @@ def parse_macro_script(script: str) -> list[MacroAction]:
       tap:wheel:up / tap:wheel:down
       tap:media:volup
       text:hello                    types lowercase letters/digits/space
-      delay:MS                       sets the delay of the previous action
-    Optional per-action delay suffix: tap:a/50  (milliseconds)
+      delay:MS                       pause before the next step
+    Optional suffix: tap:a/50 waits 50 ms before the press (and between press and release).
+    Each step's delay is the pause *before* it, as in the Windows recorder.
     """
     acts: list[MacroAction] = []
 
@@ -933,6 +936,14 @@ def parse_macro_script(script: str) -> list[MacroAction]:
             return MacroAction(ACT_KEY, bytes([0x02, HID_KEYS[k]]), release, delay)
         raise ValueError(f"unknown key in macro: {spec!r}")
 
+    pending: int | None = None          # from delay:MS, applies to the next step
+
+    def first(delay: int) -> int:
+        nonlocal pending
+        if pending is not None:
+            delay, pending = pending, None
+        return delay
+
     for tok in script.split():
         delay = 10
         if "/" in tok and not tok.startswith("text:"):
@@ -941,23 +952,23 @@ def parse_macro_script(script: str) -> list[MacroAction]:
         verb, _, rest = tok.partition(":")
         verb = verb.lower()
         if verb == "delay":
-            if not acts:
-                raise ValueError("delay: must follow an action")
-            acts[-1].delay_ms = int(rest)
+            pending = int(rest)
         elif verb == "down":
-            acts.append(make(rest, False, delay))
+            acts.append(make(rest, False, first(delay)))
         elif verb == "up":
-            acts.append(make(rest, True, delay))
+            acts.append(make(rest, True, first(delay)))
         elif verb == "tap":
-            acts.append(make(rest, False, delay))
+            acts.append(make(rest, False, first(delay)))
             acts.append(make(rest, True, delay))
         elif verb == "text":
             for ch in rest:
                 k = "space" if ch == " " else ch
-                acts.append(make(k, False, delay))
+                acts.append(make(k, False, first(delay)))
                 acts.append(make(k, True, delay))
         else:
             raise ValueError(f"unknown macro token {tok!r}")
+    if pending is not None:
+        raise ValueError("delay: is a pause before the next step, so it needs a step after it")
     if not acts:
         raise ValueError("empty macro")
     return acts
